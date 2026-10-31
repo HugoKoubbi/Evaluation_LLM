@@ -92,6 +92,11 @@ def configured_providers(settings: Settings, requested: list[str]) -> list[Provi
                     settings.openai_api_key,
                     settings.openai_model,
                     settings.reasoning_effort,
+                    name=(
+                        "openrouter"
+                        if "openrouter.ai" in settings.openai_base_url
+                        else "openai"
+                    ),
                 )
             )
         elif name == "anthropic":

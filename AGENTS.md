@@ -23,11 +23,13 @@ Python package. To use them without sharing an API key:
 
 1. Open the paper and this repository in the agent's editor or CLI.
 2. Use the shared prompt at `.github/prompts/review-paper.prompt.md`.
-3. Save the final response as `runs/<agent>-<date>/review.txt`.
+3. Save the final response under
+   `Papers_reviews_file/<author>/runs/interactive/<agent>-<model>/review.txt`.
 4. Render and validate it with:
 
    ```bash
-   .venv/bin/python -m paper_review render runs/<agent>-<date>/review.txt
+   .venv/bin/python -m paper_review render \
+     Papers_reviews_file/<author>/runs/interactive/<agent>-<model>/review.txt
    ```
 
 5. Keep the prompt, model name, date, and any manual edits in the run metadata.

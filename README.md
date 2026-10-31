@@ -8,6 +8,7 @@ commands so that results from different agents or model routes remain comparable
 
 ```text
 Papers/                 source PDFs, organized by author or project
+Papers_reviews_file/    local review artifacts, grouped by author and model
 paper_review/           CLI, providers, prompt assembly, rendering, and scoring
 tests/                  automated tests
 .github/prompts/        shared prompts for interactive reviews
@@ -44,9 +45,11 @@ The canonical prompt is
 1. Pull the latest branch before starting. Put a paper at
    `Papers/<author-or-project>/<stable-paper-name>.pdf`; do not rename a paper while
    another collaborator is using it.
-2. Choose a unique local run name such as `runs/codex-2026-10-31/` or
-   `runs/claude-2026-10-31/`. Run directories are ignored, so each collaborator can
-   work without polluting the shared history.
+2. Store the run under the paper author's review tree. The canonical layout is
+   `Papers_reviews_file/<author>/runs/<route>/<model>/<run-id>/`, for example
+   `Papers_reviews_file/Koubbi/runs/openrouter/z-ai__glm-4.5/<run-id>/`.
+   Interactive subscription runs use `interactive/<agent>-<model>/`. Run directories
+   are ignored, so each collaborator can work without polluting the shared history.
 3. Read the whole PDF and save only the final review text to `review.txt`. Record the
    model, date, prompt, and whether the result came from an interactive subscription
    or an API-backed run in `metadata.json`; never record credentials.
@@ -55,8 +58,12 @@ The canonical prompt is
 
    ```bash
    .venv/bin/python -m paper_review render \
-     runs/<agent>-<date>/review.txt
+     Papers_reviews_file/<author>/runs/<route>/<model>/<run-id>/review.txt
    ```
+
+   API evaluations retain overlong responses as local runs for inspection; their
+   `metadata.json` records the exact model, actual page count, and marks `valid` as
+   false when the one-page contract fails.
 
 5. Compare reviews using the same paper and contract. Attach scores locally with
    `score`, or run the rubric judge with `judge` when the relevant credentials are
@@ -68,7 +75,8 @@ The canonical prompt is
 
 For Codex or Claude subscriptions, use the interactive workflow in `AGENTS.md` or
 `CLAUDE.md`; these are subscription sessions, not API runs. Save the result under
-`runs/`, set `source: interactive_subscription`, and render it with the command
+   `Papers_reviews_file/<author>/runs/interactive/`, set
+   `source: interactive_subscription`, and render it with the command
 above.
 
 ## Set up a local environment
@@ -105,7 +113,8 @@ The older `OPENAI_*` variables remain supported.
 Human scores use four dimensions from 1 to 5:
 
 ```bash
-.venv/bin/python -m paper_review score runs/<run-id> \
+.venv/bin/python -m paper_review score \
+  Papers_reviews_file/<author>/runs/<route>/<model>/<run-id> \
   --accuracy 4 --coverage 5 --clarity 4 --critique 3 \
   --notes "Missed one caveat."
 ```
@@ -113,7 +122,8 @@ Human scores use four dimensions from 1 to 5:
 The same dimensions can be assigned by a configured judge:
 
 ```bash
-.venv/bin/python -m paper_review judge runs/<run-id> --provider openai
+.venv/bin/python -m paper_review judge \
+  Papers_reviews_file/<author>/runs/<route>/<model>/<run-id> --provider openai
 ```
 
 The optional web UI is useful for local inspection, but it is not the source of

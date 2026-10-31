@@ -39,18 +39,22 @@ async def evaluate(paper: UploadFile = File(...), providers: str = Form(...)) ->
     except (ValueError, FileNotFoundError, RuntimeError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     links = "".join(
-        f'<li>{html.escape(run.name)}: <a href="/runs/{run.name}/review.pdf">PDF</a> '
-        f'<a href="/runs/{run.name}/review.txt">text</a></li>'
+        f'<li>{html.escape(run.relative_to(settings.runs_dir).as_posix())}: '
+        f'<a href="/runs/{run.relative_to(settings.runs_dir).as_posix()}/review.pdf">PDF</a> '
+        f'<a href="/runs/{run.relative_to(settings.runs_dir).as_posix()}/review.txt">text</a></li>'
         for run in runs
     )
     return f"<h1>Completed</h1><ul>{links}</ul><a href='/'>New evaluation</a>"
 
 
-@app.get("/runs/{run_id}/{filename}")
-def artifact(run_id: str, filename: str) -> Response:
+@app.get("/runs/{run_path:path}/{filename}")
+def artifact(run_path: str, filename: str) -> Response:
     if filename not in {"review.pdf", "review.txt", "score.json", "judge.json", "metadata.json"}:
         raise HTTPException(status_code=404, detail="Artifact not found.")
-    path = Settings.from_env().runs_dir / run_id / filename
+    root = Settings.from_env().runs_dir.resolve()
+    path = (root / run_path / filename).resolve()
+    if root not in path.parents:
+        raise HTTPException(status_code=404, detail="Artifact not found.")
     if not path.is_file():
         raise HTTPException(status_code=404, detail="Artifact not found.")
     media_type = "application/pdf" if filename.endswith(".pdf") else "text/plain"

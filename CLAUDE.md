@@ -29,7 +29,7 @@ Do not include hidden reasoning in the saved review. Return only the final revie
 For an interactive Claude review, save the response as a run artifact, for example:
 
 ```text
-runs/claude-2026-10-31/review.txt
+Papers_reviews_file/<author>/runs/interactive/claude-<model>/review.txt
 ```
 
 Record the model, date, prompt, and `source: interactive_subscription` in
@@ -39,7 +39,7 @@ Render and enforce the page limit:
 
 ```bash
 .venv/bin/python -m paper_review render \
-  runs/claude-2026-10-31/review.txt
+  Papers_reviews_file/<author>/runs/interactive/claude-<model>/review.txt
 ```
 
 Keep `.env` and `runs/` out of commits. Claude subscription usage is separate from

@@ -13,10 +13,15 @@ def evaluate_paper(settings: Settings, paper: Path, provider: Provider) -> Path:
     response = provider.generate(SYSTEM_PROMPT, build_prompt(text))
     rendered = render_review(response)
     pages = page_count(rendered)
-    if pages != 1:
-        raise ValueError(
-            f"{provider.name} produced a review rendering to {pages} pages; "
-            "the hard limit is exactly one page."
-        )
-    return create_run(settings.runs_dir, paper, provider.name, response, rendered)
+    # Keep overlong responses for inspection and scoring. The run metadata records
+    # the actual page count and marks the result invalid when it misses the contract.
+    return create_run(
+        settings.runs_dir,
+        paper,
+        provider.name,
+        response,
+        rendered,
+        pages,
+        getattr(provider, "model", None),
+    )
 
