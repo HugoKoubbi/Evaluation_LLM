@@ -1,0 +1,4 @@
+interface:
+  display_name: "CEREMADE Cluster Workflow"
+  short_description: "Maintain Slurm jobs and cluster scripts"
+  default_prompt: "Use $ceremade-cluster-workflow to change or troubleshoot the cluster workflow."

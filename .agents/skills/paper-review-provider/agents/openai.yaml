@@ -1,0 +1,4 @@
+interface:
+  display_name: "Paper Review Provider"
+  short_description: "Add or change an LLM provider adapter"
+  default_prompt: "Use $paper-review-provider to add or update a provider integration."

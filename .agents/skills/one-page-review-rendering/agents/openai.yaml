@@ -1,0 +1,4 @@
+interface:
+  display_name: "One-Page Review Rendering"
+  short_description: "Maintain the hard one-page PDF output"
+  default_prompt: "Use $one-page-review-rendering to change or diagnose review PDF rendering."

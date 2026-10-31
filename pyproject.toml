@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "paper-review-llm-evaluation"
+version = "0.1.0"
+description = "Evaluate LLMs on one-page reviews of research papers."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "anthropic>=0.40",
+  "fastapi>=0.115",
+  "httpx>=0.27",
+  "pypdf>=5.0",
+  "python-dotenv>=1.0",
+  "python-multipart>=0.0.9",
+  "reportlab>=4.2",
+  "uvicorn[standard]>=0.30",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+paper-review = "paper_review.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["paper_review*"]
+
