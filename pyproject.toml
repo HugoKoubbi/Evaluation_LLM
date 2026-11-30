@@ -15,7 +15,6 @@ dependencies = [
   "pypdf>=5.0",
   "python-dotenv>=1.0",
   "python-multipart>=0.0.9",
-  "reportlab>=4.2",
   "uvicorn[standard]>=0.30",
 ]
 
@@ -27,4 +26,7 @@ paper-review = "paper_review.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["paper_review*"]
+
+[tool.setuptools.package-data]
+paper_review = ["skills/*.md"]
 

@@ -20,12 +20,15 @@ def index() -> str:
     <form action="/evaluate" method="post" enctype="multipart/form-data">
       <label>Paper PDF <input type="file" name="paper" accept="application/pdf" required></label><br>
       <label>Providers <input name="providers" value="openai,anthropic"></label><br>
+      <label><input type="checkbox" name="detailed" value="true"> Detailed review</label><br>
       <button>Evaluate</button>
     </form>"""
 
 
 @app.post("/evaluate", response_class=HTMLResponse)
-async def evaluate(paper: UploadFile = File(...), providers: str = Form(...)) -> str:
+async def evaluate(
+    paper: UploadFile = File(...), providers: str = Form(...), detailed: bool = Form(False)
+) -> str:
     if not paper.filename or not paper.filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Upload a PDF paper.")
     settings = Settings.from_env()
@@ -35,7 +38,7 @@ async def evaluate(paper: UploadFile = File(...), providers: str = Form(...)) ->
     paper_path.write_bytes(await paper.read())
     try:
         selected = configured_providers(settings, [p.strip() for p in providers.split(",") if p.strip()])
-        runs = [evaluate_paper(settings, paper_path, provider) for provider in selected]
+        runs = [evaluate_paper(settings, paper_path, provider, detailed=detailed) for provider in selected]
     except (ValueError, FileNotFoundError, RuntimeError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     links = "".join(
