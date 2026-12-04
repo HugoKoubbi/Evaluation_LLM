@@ -6,3 +6,12 @@ runs/
 *.py[cod]
 *.egg-info/
 .DS_Store
+
+# Lean/Mathlib build artifacts
+lean/.lake/
+
+# Unpublished manuscripts and material derived from them: kept local, never pushed
+# (this repository is public).
+Papers/Legall/
+Papers/Soenen/
+datasets/

@@ -30,10 +30,46 @@ OPENMATH_MAX_EFFORT_FALLBACK = {
 }
 
 
-def openmath_reasoning_effort(model: str, requested: str) -> str:
+_EFFORT_ORDER = ("low", "medium", "high", "xhigh", "max")
+
+
+def fetch_supported_efforts(base_url: str, api_key: str) -> dict[str, tuple[str, ...]]:
+    """Read each model's supported reasoning efforts from the endpoint's /models list."""
+    try:
+        response = httpx.get(
+            f"{base_url.rstrip('/')}/models",
+            headers={"Authorization": f"Bearer {api_key}"},
+            timeout=30,
+        )
+        response.raise_for_status()
+        models = response.json()["data"]
+    except (httpx.HTTPError, KeyError, TypeError, ValueError):
+        return {}
+    return {
+        model["id"]: tuple(model.get("supported_reasoning_efforts") or ())
+        for model in models
+        if isinstance(model, dict) and "id" in model
+    }
+
+
+def clamp_reasoning_effort(requested: str, supported: tuple[str, ...] | None) -> str:
+    """Use the highest supported effort that does not exceed the requested one."""
+    rank = {effort: index for index, effort in enumerate(_EFFORT_ORDER)}
+    if not supported or requested in supported or requested not in rank:
+        return requested
+    known = [effort for effort in supported if effort in rank]
+    if not known:
+        return requested
+    lower = [effort for effort in known if rank[effort] <= rank[requested]]
+    return max(lower, key=rank.__getitem__) if lower else min(known, key=rank.__getitem__)
+
+
+def openmath_reasoning_effort(
+    model: str, requested: str, supported: tuple[str, ...] | None = None
+) -> str:
     if requested == "max":
-        return OPENMATH_MAX_EFFORT_FALLBACK.get(model, requested)
-    return requested
+        requested = OPENMATH_MAX_EFFORT_FALLBACK.get(model, requested)
+    return clamp_reasoning_effort(requested, supported)
 
 
 class Provider(Protocol):

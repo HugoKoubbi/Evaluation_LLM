@@ -208,3 +208,15 @@ def test_max_effort_falls_back_for_models_that_fail_at_max() -> None:
     assert openmath_reasoning_effort("mistralai/mistral-large-4-0", "max") == "high"
     assert openmath_reasoning_effort("moonshotai/kimi-k3.1-pro", "max") == "max"
     assert openmath_reasoning_effort("z-ai/glm-5.3", "medium") == "medium"
+
+
+def test_effort_is_clamped_to_what_the_model_supports() -> None:
+    from paper_review.providers import clamp_reasoning_effort, openmath_reasoning_effort
+
+    assert clamp_reasoning_effort("max", ("low", "medium")) == "medium"
+    assert clamp_reasoning_effort("high", ("low", "high", "max")) == "high"
+    assert clamp_reasoning_effort("max", None) == "max"
+    assert clamp_reasoning_effort("low", ("medium", "high")) == "medium"
+    assert openmath_reasoning_effort(
+        "nvidia/nemotron-3-super-120b-a12b", "max", ("low", "medium")
+    ) == "medium"

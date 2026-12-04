@@ -23,6 +23,10 @@ dev = ["pytest>=8.0"]
 
 [project.scripts]
 paper-review = "paper_review.cli:main"
+lemma-benchmark = "lemma_benchmark:main"
+
+[tool.setuptools]
+py-modules = ["lemma_benchmark", "lemma_generate", "lemma_judge", "lemma_render"]
 
 [tool.setuptools.packages.find]
 include = ["paper_review*"]

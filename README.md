@@ -235,6 +235,15 @@ root to override `PAPER_REVIEW_RUNS_DIR` or use `--model` to filter the review
 model. For comparisons, match the paper, review model, judge model, and rubric.
 Check the format result alongside the scores when comparing review quality.
 
+## Lemma-proving benchmark pilot
+
+The separate `datasets/lemma_proving/` workflow stores proof tasks as a readable
+JSON array, validates records, and emits provider-neutral prompts for open-weight
+models. Source paths and page numbers are kept brief and are not included in
+prompts. See
+[`datasets/lemma_proving/README.md`](datasets/lemma_proving/README.md) for the
+record contract and commands.
+
 ## Inspect and score existing runs
 
 Human scores use four dimensions from 1 to 5:

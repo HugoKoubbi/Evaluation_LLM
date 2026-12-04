@@ -5,13 +5,14 @@ from pathlib import Path
 
 import httpx
 
-from .config import Settings
+from .config import Settings, is_openmath_endpoint
 from .paper import extract_paper_text
 from .prompt import DEFAULT_SKILLS, ReviewPrompt, build_prompt, review_system_prompt
 from .providers import (
     OPENMATH_MODELS,
     OpenAICompatibleProvider,
     Provider,
+    fetch_supported_efforts,
     openmath_reasoning_effort,
 )
 from .render import page_count, render_review
@@ -107,6 +108,11 @@ def evaluate_models(
 
     prompt = _prepare_prompt(paper, skills, detailed=detailed)
     outcomes: list[EvaluationOutcome] = []
+    supported_efforts = (
+        fetch_supported_efforts(settings.openai_base_url, settings.openai_api_key)
+        if is_openmath_endpoint(settings.openai_base_url)
+        else {}
+    )
     for model in models:
         if on_model_start is not None:
             on_model_start(model)
@@ -114,7 +120,9 @@ def evaluate_models(
             settings.openai_base_url,
             settings.openai_api_key,
             model,
-            openmath_reasoning_effort(model, settings.reasoning_effort),
+            openmath_reasoning_effort(
+                model, settings.reasoning_effort, supported_efforts.get(model)
+            ),
             max_tokens=settings.openai_max_tokens,
             timeout_seconds=settings.openai_timeout_seconds,
             stream=settings.openai_stream,

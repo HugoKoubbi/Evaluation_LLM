@@ -52,6 +52,7 @@ _ALLOWED_MATH_COMMANDS = {
     "bigg",
     "bigl",
     "bigr",
+    "Leftarrow",
     "Leftrightarrow",
     "Rightarrow",
     "alpha",
@@ -59,6 +60,7 @@ _ALLOWED_MATH_COMMANDS = {
     "asymp",
     "beta",
     "bigm",
+    "bmod",
     "cdot",
     "chi",
     "circ",
@@ -90,6 +92,8 @@ _ALLOWED_MATH_COMMANDS = {
     "leq",
     "lesssim",
     "ll",
+    "llcorner",
+    "ln",
     "log",
     "langle",
     "lceil",
@@ -340,6 +344,20 @@ _ALLOWED_MATH_COMMANDS.update(
         "rVert",
         "cdots",
         "dfrac",
+        "prec",
+        "preceq",
+        "preccurlyeq",
+        "succ",
+        "succeq",
+        "succcurlyeq",
+        "#",
+        "forall",
+        "exists",
+        "rightarrow",
+        "longrightarrow",
+        "Longrightarrow",
+        "longmapsto",
+        "downarrow",
         " ",
     }
 )
@@ -568,8 +586,9 @@ def _latex_document(text: str) -> str:
 \usepackage{{titlesec}}
 \usepackage{{enumitem}}
 \usepackage{{microtype}}
-\setmainfont{{STIX Two Text}}
-\setmathfont{{STIX Two Math}}
+\setmainfont{{STIXTwoText}}[Extension=.otf, UprightFont=*-Regular, BoldFont=*-Bold,
+  ItalicFont=*-Italic, BoldItalicFont=*-BoldItalic]
+\setmathfont{{STIXTwoMath-Regular.otf}}
 \geometry{{margin=14mm,top=12mm,bottom=12mm}}
 \definecolor{{reviewblue}}{{HTML}}{{183B5B}}
 \titleformat{{\section}}{{\bfseries\color{{reviewblue}}\fontsize{{12}}{{14}}\selectfont}}{{}}{{0pt}}{{}}

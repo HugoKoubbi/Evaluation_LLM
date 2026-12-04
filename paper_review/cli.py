@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
@@ -59,6 +60,85 @@ def _judge_generated(runs: list[Path], provider: Provider | None) -> int:
     return failures
 
 
+def _check_result(settings: Settings, args: argparse.Namespace) -> None:
+    from .multipart import default_runs_dir, run_check
+
+    if args.paper.suffix.lower() not in (".tex", ".pdf") or not args.paper.is_file():
+        raise SystemExit("check-result needs the paper's main .tex file or its PDF.")
+    is_pdf = args.paper.suffix.lower() == ".pdf"
+    slug = re.sub(r"[^a-z0-9]+", "-", args.target.lower()).strip("-")
+    results = run_check(
+        _openmath_providers(settings, args.model), args.paper, args.target,
+        pdf=args.paper if is_pdf else (args.pdf or args.paper.with_suffix(".pdf")),
+        runs_dir=args.runs_dir or default_runs_dir(args.paper, settings.runs_dir),
+        run_label=args.run_label or f"{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}-check-{slug}",
+        jobs=args.jobs, companion=args.companion_tex,
+    )
+    print()
+    failures = 0
+    for model, run_dir, meta, error in results:
+        if meta is None:
+            failures += 1
+            print(f"{model}: FAILED ({error})")
+        else:
+            print(f"{model}: {run_dir / 'check.md'} ({meta['word_count']} words)")
+    if failures:
+        raise SystemExit(1)
+
+
+def _openmath_providers(settings: Settings, models: list[str] | None) -> list[Provider]:
+    from .config import is_openmath_endpoint
+    from .providers import OpenAICompatibleProvider, fetch_supported_efforts, openmath_reasoning_effort
+
+    if not settings.openai_api_key:
+        raise SystemExit("OPENAI_API_KEY is required to evaluate the Open Math models.")
+    efforts = (
+        fetch_supported_efforts(settings.openai_base_url, settings.openai_api_key)
+        if is_openmath_endpoint(settings.openai_base_url) else {}
+    )
+    return [
+        OpenAICompatibleProvider(
+            settings.openai_base_url, settings.openai_api_key, model,
+            openmath_reasoning_effort(model, settings.reasoning_effort, efforts.get(model)),
+            max_tokens=settings.openai_max_tokens,
+            timeout_seconds=settings.openai_timeout_seconds,
+            stream=settings.openai_stream,
+        )
+        for model in (models or OPENMATH_MODELS)
+    ]
+
+
+def _evaluate_parts(settings: Settings, args: argparse.Namespace) -> None:
+    from .multipart import default_runs_dir, new_run_label, run_models
+
+    is_pdf = args.paper.suffix.lower() == ".pdf"
+    if args.paper.suffix.lower() not in (".tex", ".pdf") or not args.paper.is_file():
+        raise SystemExit("evaluate-parts needs the paper's main .tex file or its PDF.")
+    if args.companion_tex and (not is_pdf or not args.companion_tex.is_file()):
+        raise SystemExit("--companion-tex needs a PDF paper and an existing .tex file.")
+    providers = _openmath_providers(settings, args.model)
+    results = run_models(
+        providers, args.paper,
+        pdf=args.paper if is_pdf else (args.pdf or args.paper.with_suffix(".pdf")),
+        companion=args.companion_tex,
+        runs_dir=args.runs_dir or default_runs_dir(args.paper, settings.runs_dir),
+        run_label=args.run_label or new_run_label(),
+        max_chars=args.max_chars, jobs=args.jobs,
+    )
+    failures = 0
+    print()
+    for model, run_dir, meta, error in results:
+        if meta is None:
+            failures += 1
+            print(f"{model}: FAILED ({error}); partial output in {run_dir}")
+        else:
+            missing = [p["part"] for p in meta["parts"] if p.get("error")]
+            note = f", missing part audits {missing}" if missing else ""
+            print(f"{model}: {run_dir} ({meta['word_count']} words, {meta['pages']} pages{note})")
+    if failures:
+        raise SystemExit(1)
+
+
 def main() -> None:
     load_dotenv()
     parser = argparse.ArgumentParser(description="Evaluate LLMs on mathematical paper reviews.")
@@ -103,6 +183,39 @@ def main() -> None:
         "config",
         help="Show which providers are configured without displaying credentials.",
     )
+
+    parts = subparsers.add_parser(
+        "evaluate-parts",
+        help="Detailed review of a long paper from its LaTeX source: one audit per part, then a synthesis.",
+    )
+    parts.add_argument("paper", type=Path,
+                       help="Main .tex file of the paper, or its PDF when no source is available.")
+    parts.add_argument("--pdf", type=Path, help="Compiled PDF (default: next to the .tex), for page numbers.")
+    parts.add_argument("--companion-tex", type=Path,
+                       help="With a PDF paper: LaTeX of another version (e.g. the arXiv preprint), "
+                            "sent only to help read formulas.")
+    parts.add_argument("--model", action="append", choices=OPENMATH_MODELS,
+                       help="Run this Open Math model; repeat to select several (default: all eight).")
+    parts.add_argument("--runs-dir", type=Path,
+                       help="Default: Papers_reviews_file/<author>/runs for a paper under Papers/<author>/.")
+    parts.add_argument("--run-label", help="Reuse a run directory name to resume; finished part audits are kept.")
+    parts.add_argument("--max-chars", type=int, default=25_000, help="Largest part, in source characters.")
+    parts.add_argument("--jobs", type=int, default=8, help="Models reviewed in parallel.")
+
+    check = subparsers.add_parser(
+        "check-result",
+        help="Ask each model to check one named result (statement and proof), with the paper as context.",
+    )
+    check.add_argument("paper", type=Path, help="Main .tex file of the paper, or its PDF.")
+    check.add_argument("--target", required=True, help='The result to check, as printed, e.g. "Proposition 1".')
+    check.add_argument("--pdf", type=Path, help="Compiled PDF (default: next to the .tex), for page numbers.")
+    check.add_argument("--companion-tex", type=Path,
+                       help="With a PDF paper: LaTeX of another version, sent only to help read formulas.")
+    check.add_argument("--model", action="append", choices=OPENMATH_MODELS,
+                       help="Run this Open Math model; repeat to select several (default: all eight).")
+    check.add_argument("--runs-dir", type=Path)
+    check.add_argument("--run-label", help="Run directory name (default: <time>-check-<target>).")
+    check.add_argument("--jobs", type=int, default=8, help="Models run in parallel.")
 
     render = subparsers.add_parser("render", help="Render a saved review text file to PDF.")
     render.add_argument("review", type=Path)
@@ -158,6 +271,14 @@ def main() -> None:
                 f"Review rendered to {pages} pages; the limit is {MAX_STANDARD_PAGES} pages."
             )
         print(f"Rendered review ({pages} page(s)): {output}")
+        return
+
+    if args.command == "evaluate-parts":
+        _evaluate_parts(settings, args)
+        return
+
+    if args.command == "check-result":
+        _check_result(settings, args)
         return
 
     if args.command == "judge":
