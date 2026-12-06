@@ -651,6 +651,15 @@ estimate, hypothesis or argument needed for each item.
 Aim for 2,500–4,000 words; completeness and precision matter more than brevity. Return
 only the review."""
 
+CHECKS_NOTE = """
+You also checked individual results of the paper one at a time, each with the whole paper
+as context; these focused checks are supplied after the part audits. They went deeper than
+the part audits on their results. Treat them like the audits: re-check each finding
+against the source before using it, and where a check and an audit disagree, decide from
+the source and say which reading is right. Every Confirmed error or Possible proof gap
+that survives this re-check must appear under Limitations and caveats, and the verdict of
+each check should inform how you describe the corresponding result under Key results."""
+
 
 def part_prompt(source: AnnotatedSource, parts: list[list[Block]], index: int) -> str:
     listing = "\n".join(
@@ -666,14 +675,23 @@ def part_prompt(source: AnnotatedSource, parts: list[list[Block]], index: int) -
 
 
 def synthesis_prompt(
-    source: AnnotatedSource, parts: list[list[Block]], audits: list[str | None], *, short: bool = False
+    source: AnnotatedSource,
+    parts: list[list[Block]],
+    audits: list[str | None],
+    *,
+    short: bool = False,
+    checks: list[tuple[str, str]] | None = None,
 ) -> str:
     sections = []
     for i, (part, audit) in enumerate(zip(parts, audits)):
         body = audit.strip() if audit else "(audit unavailable: review this part yourself from the source)"
         sections.append(f"===== AUDIT OF PART {i + 1}: {part_title(part)} =====\n{body}")
+    checked = "".join(
+        f"\n\n===== FOCUSED CHECK OF {target.upper()} =====\n{text.strip()}" for target, text in checks or []
+    )
     return (
         "YOUR PART AUDITS:\n\n" + "\n\n".join(sections)
+        + (f"\n\nYOUR FOCUSED CHECKS OF INDIVIDUAL RESULTS:{checked}" if checked else "")
         + (
             "\n\nSOURCE OF PART 1 ONLY (the full source did not fit):\n" + source.preamble
             + "\n\n" + "\n".join(b.text for b in parts[0])
@@ -739,10 +757,18 @@ def review_in_parts(
     paper: Path,
     pdf: Path | None,
     log: Callable[[str], None] = print,
+    checks: list[tuple[str, str]] | None = None,
+    checks_meta: list[dict[str, object]] | None = None,
 ) -> dict[str, object]:
-    """Audit each part, then write the review. Existing part audits in ``run_dir`` are reused."""
+    """Audit each part, then write the review. Existing part audits in ``run_dir`` are reused.
+
+    ``checks`` are (target, report) pairs from this model's focused checks, given to the
+    synthesis alongside the part audits.
+    """
     model = getattr(provider, "model", provider.name)
     part_system, synthesis_system = system_prompts(source)
+    if checks:
+        synthesis_system += "\n" + CHECKS_NOTE
     (run_dir / "parts").mkdir(parents=True, exist_ok=True)
     source_text = source.full_text()
     source_name = "source_annotated.tex.txt" if source.kind == "latex" else "source_pdf_text.txt"
@@ -788,14 +814,15 @@ def review_in_parts(
     started = time.monotonic()
     synthesis_input = "full source"
     try:
-        review = _generate(provider, synthesis_system, synthesis_prompt(source, parts, audits), log)
+        review = _generate(provider, synthesis_system, synthesis_prompt(source, parts, audits, checks=checks), log)
     except httpx.HTTPStatusError as error:
         if error.response.status_code not in (400, 413):
             raise
         # Most likely the context window: retry with the audits and the first part only.
         log(f"synthesis rejected ({error.response.status_code}); retrying with a shorter prompt")
         synthesis_input = "audits and part 1 only"
-        review = _generate(provider, synthesis_system, synthesis_prompt(source, parts, audits, short=True), log)
+        review = _generate(
+            provider, synthesis_system, synthesis_prompt(source, parts, audits, short=True, checks=checks), log)
     seconds = round(time.monotonic() - started, 1)
     finish_reason = getattr(provider, "last_finish_reason", None)
     (run_dir / "review.txt").write_text(review.rstrip() + "\n", encoding="utf-8")
@@ -807,8 +834,13 @@ def review_in_parts(
         render_error = f"{type(error).__name__}: {str(error)[:500]}"
         rendered = _render_permissive(review, model)
     if rendered:
+        try:
+            pages = page_count(rendered)
+        except Exception as error:  # noqa: BLE001 - an unreadable PDF must not lose the review
+            render_error = (render_error or "") + f"; unreadable PDF: {type(error).__name__}"
+            rendered = None
+    if rendered:
         (run_dir / "review.pdf").write_bytes(rendered)
-        pages = page_count(rendered)
     audits_pdf = _render_audits(run_dir, model, parts, audits)
 
     metadata: dict[str, object] = {
@@ -818,8 +850,9 @@ def review_in_parts(
         "provider": provider.name,
         "model": model,
         "source": "api",
-        "review_mode": "detailed-multipart",
+        "review_mode": "detailed-multipart" + ("+checks" if checks else ""),
         "parts": part_meta,
+        "focused_checks": checks_meta or [],
         "synthesis": {"seconds": seconds, "finish_reason": finish_reason, "input": synthesis_input},
         "pages": pages,
         "word_count": len(review.split()),
@@ -942,7 +975,10 @@ def run_models(
     max_chars: int,
     jobs: int,
     companion: Path | None = None,
+    checks_pattern: str | None = None,
 ) -> list[Outcome]:
+    """``checks_pattern`` (a run-label glob such as ``20261204-check-*``) gives each model's
+    synthesis that model's own focused checks."""
     source, pdf = _load_source(paper, pdf, companion)
     parts = split_parts(source.blocks, max_chars)
     print(f"{len(parts)} parts:")
@@ -952,8 +988,33 @@ def run_models(
     return _each_model(
         providers, runs_dir, run_label, jobs,
         lambda provider, run_dir, log: review_in_parts(
-            provider, source, parts, run_dir, paper=paper, pdf=pdf, log=log),
+            provider, source, parts, run_dir, paper=paper, pdf=pdf, log=log,
+            **_model_checks(run_dir.parent, checks_pattern, log)),
     )
+
+
+def _result_order(target: str) -> tuple:
+    return tuple(int(n) if n.isdigit() else n for n in re.findall(r"\d+|[A-Za-z]+", target.split(" ", 1)[-1]))
+
+
+def _model_checks(model_dir: Path, pattern: str | None, log: Callable[[str], None]) -> dict[str, object]:
+    """This model's saved focused checks matching ``pattern``, in the paper's order."""
+    if not pattern:
+        return {}
+    found = []
+    for run in sorted(model_dir.glob(pattern)):
+        report, meta_path = run / "check.md", run / "metadata.json"
+        if not report.is_file() or not report.read_text(encoding="utf-8").strip():
+            continue
+        meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.is_file() else {}
+        target = str(meta.get("target") or run.name)
+        text = report.read_text(encoding="utf-8")
+        if meta.get("valid") is False:
+            text = "(This check was cut off before it finished; use what it contains.)\n\n" + text
+        found.append((target, text, {"target": target, "run": run.name, "valid": meta.get("valid")}))
+    found.sort(key=lambda item: (item[0].split(" ", 1)[0] != "Theorem", _result_order(item[0])))
+    log(f"{len(found)} focused checks found for the synthesis")
+    return {"checks": [(t, x) for t, x, _ in found], "checks_meta": [m for _, _, m in found]}
 
 
 # ---------------------------------------------------------------------------
@@ -1029,8 +1090,18 @@ def check_result(
     pdf: Path | None,
     log: Callable[[str], None] = print,
 ) -> dict[str, object]:
-    """Ask one model to check one named result; save check.md, check.pdf and metadata.json."""
+    """Ask one model to check one named result; save check.md, check.pdf and metadata.json.
+
+    A complete check already saved in ``run_dir`` (valid metadata, non-empty report) is
+    kept, so an interrupted run can be restarted with the same run label.
+    """
     model = getattr(provider, "model", provider.name)
+    saved, report_path = run_dir / "metadata.json", run_dir / "check.md"
+    if saved.is_file() and report_path.is_file() and report_path.read_text(encoding="utf-8").strip():
+        previous = json.loads(saved.read_text(encoding="utf-8"))
+        if previous.get("valid") and previous.get("target") == target:
+            log(f"check of {target} already complete; kept")
+            return previous
     system = CHECK_SYSTEM.format(source_note=_source_note(source))
     prompt = check_prompt(source, target)
     if pdf and pdf.is_file() and not (run_dir / "paper.pdf").exists():

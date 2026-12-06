@@ -1,4 +1,5 @@
 import json
+import json
 import os
 from pathlib import Path
 
@@ -39,7 +40,7 @@ requires_lean = pytest.mark.skipif(
 @requires_dataset
 def test_dataset_loads_and_prompt_excludes_source_metadata() -> None:
     records = load_dataset(DATASET)
-    assert len(records) == 18
+    assert len(records) == len(json.loads(DATASET.read_text(encoding="utf-8")))
 
     prompt = build_prompt(records[0])
     assert "Statement to prove:" in prompt
@@ -61,7 +62,8 @@ def test_dataset_rejects_duplicate_ids(tmp_path: Path) -> None:
 @requires_dataset
 def test_cli_validates_dataset_and_formal_statements(capsys) -> None:
     assert main(["validate", "--dataset", str(DATASET)]) == 0
-    assert "Valid dataset: 18 task(s)" in capsys.readouterr().out
+    count = len(json.loads(DATASET.read_text(encoding="utf-8")))
+    assert f"Valid dataset: {count} task(s)" in capsys.readouterr().out
 
 
 @requires_dataset
@@ -325,3 +327,13 @@ def test_generate_saves_proof_and_metadata(tmp_path: Path, monkeypatch, capsys) 
     assert (out / f"{LEAN_TASK}.lean.json").exists()  # does not clash with a written proof's metadata
     # The generated .json sidecar is not mistaken for a proof.
     assert {p.suffix for _, _, p in discover_generations(tmp_path)} == {".md", ".lean"}
+
+
+def test_judge_reads_statement_and_proof_lines_from_a_latex_source(tmp_path: Path) -> None:
+    from lemma_judge import reference_pages
+
+    (tmp_path / "paper.tex").write_text("intro\n\\begin{lemma}A\\end{lemma}\nmiddle\n\\begin{proof}B\\end{proof}\n")
+    record = {"source": {"tex": "paper.tex", "statement_lines": [2, 2], "proof_lines": [[4, 4]]}}
+    text = reference_pages(record, tmp_path)
+    assert "[LaTeX source lines 2-2]\n\\begin{lemma}A" in text and "\\begin{proof}B" in text
+    assert "middle" not in text and "intro" not in text

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 import re
+from io import BytesIO
 import shutil
 import subprocess
 import tempfile
@@ -204,4 +205,13 @@ def _compile(source: str) -> tuple[bytes, list[str]]:
         errors = sorted(set(re.findall(r"^(?:.*?:\d+: |! )(.+)$", log, flags=re.MULTILINE)))[:10]
         if not pdf.is_file():
             raise RuntimeError("XeLaTeX could not render the proof: " + "; ".join(errors or [log[-400:]]))
-        return pdf.read_bytes(), errors or ["LaTeX reported errors"]
+        data = pdf.read_bytes()
+        try:  # XeLaTeX stops after 100 errors and can leave a truncated file behind
+            from pypdf import PdfReader
+
+            PdfReader(BytesIO(data)).pages[0]
+        except Exception as error:  # noqa: BLE001 - any parse failure means an unusable PDF
+            raise RuntimeError(
+                f"XeLaTeX left an incomplete PDF ({type(error).__name__}): " + "; ".join(errors[:3])
+            ) from error
+        return data, errors or ["LaTeX reported errors"]

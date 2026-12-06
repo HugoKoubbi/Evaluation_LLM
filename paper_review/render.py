@@ -55,12 +55,15 @@ _ALLOWED_MATH_COMMANDS = {
     "Leftarrow",
     "Leftrightarrow",
     "Rightarrow",
+    "S",
     "alpha",
     "approx",
     "asymp",
     "beta",
     "bigm",
+    "bm",
     "bmod",
+    "boldsymbol",
     "cdot",
     "chi",
     "circ",
@@ -140,6 +143,7 @@ _ALLOWED_MATH_COMMANDS = {
     "sin",
     "sqrt",
     "sum",
+    "xrightarrow",
     "sup",
     "tau",
     "text",
@@ -589,6 +593,7 @@ def _latex_document(text: str) -> str:
 \setmainfont{{STIXTwoText}}[Extension=.otf, UprightFont=*-Regular, BoldFont=*-Bold,
   ItalicFont=*-Italic, BoldItalicFont=*-BoldItalic]
 \setmathfont{{STIXTwoMath-Regular.otf}}
+\providecommand{{\bm}}[1]{{\boldsymbol{{#1}}}}
 \geometry{{margin=14mm,top=12mm,bottom=12mm}}
 \definecolor{{reviewblue}}{{HTML}}{{183B5B}}
 \titleformat{{\section}}{{\bfseries\color{{reviewblue}}\fontsize{{12}}{{14}}\selectfont}}{{}}{{0pt}}{{}}

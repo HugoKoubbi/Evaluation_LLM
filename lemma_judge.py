@@ -91,9 +91,24 @@ If any issue is "critical" or "major", the verdict must be "major_gap", "incorre
 or "incomplete". "first_error" is the earliest critical or major issue."""
 
 
+def _tex_excerpt(source: dict[str, Any], root: Path) -> str:
+    """The statement and proof line ranges of a LaTeX source, for papers without a PDF."""
+    tex = root / source["tex"]
+    if not tex.is_file():
+        return ""
+    lines = tex.read_text(encoding="utf-8").splitlines()
+    ranges = [source.get("statement_lines") or []] + list(source.get("proof_lines") or [])
+    return "\n\n".join(
+        f"[LaTeX source lines {start}-{end}]\n" + "\n".join(lines[start - 1:end])
+        for start, end in (r for r in ranges if len(r) == 2)
+    )
+
+
 def reference_pages(record: dict[str, Any], root: Path) -> str:
     """Extract the statement and proof pages of the source paper, if any."""
     source = record.get("source") or {}
+    if source.get("tex") and not source.get("pdf"):
+        return _tex_excerpt(source, root)
     pdf = source.get("pdf")
     pages = sorted(set(source.get("statement_pages", [])) | set(source.get("proof_pages", [])))
     if not pdf or not pages or not (root / pdf).is_file():

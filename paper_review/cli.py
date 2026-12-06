@@ -121,6 +121,7 @@ def _evaluate_parts(settings: Settings, args: argparse.Namespace) -> None:
         providers, args.paper,
         pdf=args.paper if is_pdf else (args.pdf or args.paper.with_suffix(".pdf")),
         companion=args.companion_tex,
+        checks_pattern=args.with_checks,
         runs_dir=args.runs_dir or default_runs_dir(args.paper, settings.runs_dir),
         run_label=args.run_label or new_run_label(),
         max_chars=args.max_chars, jobs=args.jobs,
@@ -201,6 +202,11 @@ def main() -> None:
     parts.add_argument("--run-label", help="Reuse a run directory name to resume; finished part audits are kept.")
     parts.add_argument("--max-chars", type=int, default=25_000, help="Largest part, in source characters.")
     parts.add_argument("--jobs", type=int, default=8, help="Models reviewed in parallel.")
+    parts.add_argument(
+        "--with-checks", metavar="RUN_GLOB",
+        help="Give each model's synthesis its own focused checks from check-result runs "
+        "whose run label matches this glob, e.g. '20261204-check-*'.",
+    )
 
     check = subparsers.add_parser(
         "check-result",

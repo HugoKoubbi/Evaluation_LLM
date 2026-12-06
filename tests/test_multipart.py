@@ -172,6 +172,14 @@ def test_check_result_saves_report_and_metadata(tmp_path):
     assert meta["review_mode"] == "focused-check" and meta["target"] == "Lemma 1.1" and meta["valid"]
     assert json.loads((run_dir / "metadata.json").read_text())["source"] == "api"
 
+    again = Checker()
+    check_result(again, source, "Lemma 1.1", run_dir, paper=tex, pdf=None, log=lambda m: None)
+    assert again.calls == []  # a complete saved check is kept on rerun
+    meta_path = run_dir / "metadata.json"
+    meta_path.write_text(json.dumps({**json.loads(meta_path.read_text()), "valid": False}))
+    check_result(again, source, "Lemma 1.1", run_dir, paper=tex, pdf=None, log=lambda m: None)
+    assert len(again.calls) == 1  # a truncated check is redone
+
 
 def test_numbers_and_references_are_computed_without_an_aux_file(tmp_path):
     tex = tmp_path / "paper.tex"
@@ -198,3 +206,28 @@ def test_numbers_and_references_are_computed_without_an_aux_file(tmp_path):
     assert "\\ref{lem:d}<<=A.1>>" in text  # appendix sections are lettered
     assert "<<Lemma 2.2>>" in text and "<<Section A>>" in text
     assert [b.title for b in source.blocks][-2:] == ["Section 2: Proof of Theorem 2.1", "Section A: Extra"]
+
+
+def test_synthesis_receives_this_models_own_focused_checks(tmp_path):
+    from paper_review.multipart import _model_checks
+
+    model_dir = tmp_path / "openai" / "fake__model"
+    for label, target, valid in [("x-check-lemma-8-10", "Lemma 8.10", True),
+                                 ("x-check-lemma-5-2", "Lemma 5.2", False),
+                                 ("x-multipart", None, None)]:
+        run = model_dir / label
+        run.mkdir(parents=True)
+        if target:
+            (run / "check.md").write_text(f"## Verdict\n(a) {target} holds.\n")
+            (run / "metadata.json").write_text(json.dumps({"target": target, "valid": valid}))
+    found = _model_checks(model_dir, "x-check-*", log=lambda m: None)
+    assert [m["target"] for m in found["checks_meta"]] == ["Lemma 5.2", "Lemma 8.10"]  # numeric order
+    assert found["checks"][0][1].startswith("(This check was cut off")
+    assert _model_checks(model_dir, None, log=lambda m: None) == {}
+
+    source = annotate_latex(_paper(tmp_path))
+    parts = split_parts(source.blocks, 120)
+    prompt = synthesis_prompt(source, parts, ["a"] * len(parts), checks=found["checks"])
+    assert "YOUR FOCUSED CHECKS OF INDIVIDUAL RESULTS" in prompt
+    assert prompt.index("FOCUSED CHECK OF LEMMA 5.2") < prompt.index("FULL SOURCE OF THE PAPER")
+    assert "FOCUSED CHECK" not in synthesis_prompt(source, parts, ["a"] * len(parts))
